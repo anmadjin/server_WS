@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>News Portal</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f7fa;
+            padding: 20px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: #2d3748;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 28px;
+        }
+        .status {
+            padding: 10px 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .status.connected {
+            background: #c6f6d5;
+            color: #276749;
+        }
+        .status.disconnected {
+            background: #fed7d7;
+            color: #9b2c2c;
+        }
+        .status .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .status.connected .dot {
+            background: #48bb78;
+        }
+        .status.disconnected .dot {
+            background: #fc8181;
+        }
+        .news-list {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .news-item {
+            background: #fff0f0;
+            border-radius: 12px;
+            padding: 16px 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            border: 2px solid #48bb78;
+            animation: fadeIn 0.3s ease;
+        }
+        .news-item .title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #2d3748;
+            margin-bottom: 6px;
+        }
+        .news-item .text {
+            font-size: 15px;
+            color: #4a5568;
+            line-height: 1.5;
+        }
+        .news-item .time {
+            font-size: 12px;
+            color: #a0aec0;
+            margin-top: 8px;
+            display: block;
+        }
+        .empty {
+            text-align: center;
+            color: #a0aec0;
+            padding: 40px 0;
+            font-size: 16px;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .controls button {
+            padding: 10px 28px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .controls button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .controls button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+            box-shadow: none !important;
+        }
+        .btn-connect {
+            background: #38a169;
+            color: white;
+        }
+        .btn-connect:hover:not(:disabled) {
+            background: #2f855a;
+        }
+        .btn-disconnect {
+            background: #e53e3e;
+            color: white;
+        }
+        .btn-disconnect:hover:not(:disabled) {
+            background: #c53030;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>News Portal</h1>
+
+    <div class="status disconnected" id="status">
+        <span class="dot"></span>
+        <span id="statusText">Disconnected</span>
+    </div>
+
+    <div class="controls">
+        <button class="btn-connect" id="connectBtn">Connect</button>
+        <button class="btn-disconnect" id="disconnectBtn" disabled>Disconnect</button>
+    </div>
+
+    <div class="news-list" id="newsList">
+        <div class="empty">No news yet</div>
+    </div>
+
+    <script>
+        let ws = null;
+        let pingInterval = null;
+
+        const statusEl = document.getElementById('status');
+        const statusText = document.getElementById('statusText');
+        const newsList = document.getElementById('newsList');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+
+        function connect() {
+            const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+            const wsUrl = protocol + window.location.host + '/ws';
+
+            ws = new WebSocket(wsUrl);
+
+            ws.onopen = function() {
+                setStatus('connected', 'Connected');
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+
+                pingInterval = setInterval(() => {
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ type: 'ping' }));
+                    }
+                }, 15000);
+            };
+
+            ws.onmessage = function(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    handleMessage(data);
+                } catch (e) {
+                    console.error('Invalid JSON:', event.data);
+                }
+            };
+
+            ws.onclose = function() {
+                setStatus('disconnected', 'Disconnected');
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+                clearInterval(pingInterval);
+            };
+
+            ws.onerror = function(error) {
+                console.error('WebSocket error:', error);
+            };
+        }
+
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+            clearInterval(pingInterval);
+        }
+
+        function handleMessage(data) {
+            if (data.type === 'ping') {
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: 'pong' }));
+                }
+                return;
+            }
+
+            if (data.type === 'history') {
+                renderNews(data.data);
+                return;
+            }
+
+            if (data.type === 'news') {
+                addNewsItem(data.data);
+                return;
+            }
+
+            if (data.type === 'info') {
+                console.log('Info:', data.message);
+                return;
+            }
+        }
+
+        function renderNews(newsArray) {
+            newsList.innerHTML = '';
+            if (!newsArray || newsArray.length === 0) {
+                newsList.innerHTML = '<div class="empty">No news yet. Connect and wait for updates.</div>';
+                return;
+            }
+            newsArray.forEach(item => addNewsItem(item, false));
+        }
+
+        function addNewsItem(news, animate = true) {
+            const emptyEl = newsList.querySelector('.empty');
+            if (emptyEl) emptyEl.remove();
+
+            const div = document.createElement('div');
+            div.className = 'news-item';
+            if (animate) {
+                div.style.animation = 'fadeIn 0.3s ease';
+            }
+
+            div.innerHTML = `
+                <div class="title">${escapeHtml(news.title)}</div>
+                <div class="text">${escapeHtml(news.text)}</div>
+                <span class="time">${formatDate(news.timestamp)}</span>
+            `;
+
+            newsList.prepend(div);
+        }
+
+        function setStatus(state, text) {
+            statusEl.className = 'status ' + state;
+            statusText.textContent = text;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatDate(isoString) {
+            if (!isoString) return '';
+            try {
+                const date = new Date(isoString);
+                return date.toLocaleString('ru-RU', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                });
+            } catch {
+                return isoString;
+            }
+        }
+
+        connectBtn.addEventListener('click', connect);
+        disconnectBtn.addEventListener('click', disconnect);
+
+        window.addEventListener('load', connect);
+    </script>
+
+</body>
+</html>
